@@ -706,6 +706,49 @@ export async function scanGermanySeniorMarket(
   return snapshot;
 }
 
+/**
+ * Merges newly discovered openings (e.g. from LinkedIn company -> career page ATS resolution)
+ * into the live GermanyMarketSnapshot, preserving existing companies and deduplicating roles.
+ */
+export function mergeOpeningsIntoGermanyMarketSnapshot(
+  newOpenings: RawGermanySeniorOpening[],
+  extraSourcesScanned = 0,
+): GermanyMarketSnapshot {
+  const nowIso = new Date().toISOString();
+  const existing = loadCachedSnapshot();
+  const combined: RawGermanySeniorOpening[] = [...newOpenings];
+
+  if (existing) {
+    for (const comp of existing.companies) {
+      for (const role of comp.roles) {
+        combined.push({
+          company: comp.company,
+          companyStage: comp.companyStage,
+          careersUrl: comp.careersUrl,
+          sourceBoard: role.source || comp.sourceBoard,
+          title: role.title,
+          location: role.location,
+          applyUrl: role.applyUrl,
+          visaStatus: role.visaStatus,
+          postedAt: role.postedAt,
+          languageRequired: role.languageRequired,
+          languageEvidence: role.languageEvidence,
+          restrictionQuotes: role.restrictionQuotes,
+          visaEvidence: role.visaEvidence,
+          deepScannedAt: role.deepScannedAt,
+          techStack: role.techStack,
+          primaryDomain: role.primaryDomain,
+        });
+      }
+    }
+  }
+
+  const totalSources = (existing?.sourcesScanned ?? 0) + extraSourcesScanned;
+  const merged = aggregateGermanySeniorMarket(combined, totalSources, nowIso);
+  saveCachedSnapshot(merged);
+  return merged;
+}
+
 function resolveGreenhouseApiUrl(rawUrl: string, companyHint?: string): string | null {
   try {
     const parsed = new URL(rawUrl);

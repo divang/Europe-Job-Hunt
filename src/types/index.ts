@@ -316,3 +316,42 @@ export interface GermanyMarketSnapshot {
   }>;
   companies: GermanyCompanyHiringSummary[];
 }
+
+export interface LinkedInDiscoveredCompany {
+  company: string;
+  atsType:
+    | 'greenhouse'
+    | 'ashby'
+    | 'lever'
+    | 'personio'
+    | 'smartrecruiters'
+    | 'recruitee'
+    | 'workable'
+    | 'linkedin-direct'
+    | 'careers-page';
+  atsLabel: string;
+  careersUrl: string;
+  atsBoardUrl?: string;
+  linkedinJobsSeen: number;
+  germanyEngineeringRolesFound: number;
+  sampleLocation: string;
+  sampleTitle: string;
+  visaVerifiedCount: number;
+  englishFriendlyCount: number;
+}
+
+export interface LinkedInDiscoveryResult {
+  scannedAt: string;
+  inputUrl: string;
+  effectiveKeywords: string;
+  effectiveLocation: string;
+  normalizedFromCountryKeyword: boolean;
+  linkedinPagesScanned: number;
+  linkedinJobsScanned: number;
+  companiesDiscovered: number;
+  atsBoardsResolved: number;
+  directCareerPagesResolved: number;
+  openingsExtracted: number;
+  discoveredCompanies: LinkedInDiscoveredCompany[];
+  snapshot: GermanyMarketSnapshot;
+}

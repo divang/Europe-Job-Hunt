@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
+  Globe,
   RefreshCw,
   ScanSearch,
   Search,
@@ -15,6 +16,7 @@ import {
   GermanyCompanyHiringSummary,
   GermanyMarketSnapshot,
   GermanyRoleSample,
+  LinkedInDiscoveryResult,
   SeniorityTier,
 } from '../types';
 import { findMatchingApplication } from '../utils/applicationExport';
@@ -41,8 +43,12 @@ interface GermanyMarketViewProps {
   refreshing: boolean;
   error: string | null;
   deepScanningRoleUrl: string | null;
+  linkedinScanning: boolean;
+  linkedinResult: LinkedInDiscoveryResult | null;
+  linkedinError: string | null;
   onRefresh: () => void;
   onDeepScanRole: (input: { applyUrl: string; company: string; title: string }) => void;
+  onScanLinkedInCompanies: (input: { searchUrl: string; roleQuery: string }) => void;
   onMarkManualApplied: (prefill: ManualAppliedPrefill) => void;
 }
 
@@ -105,8 +111,12 @@ export function GermanyMarketView({
   refreshing,
   error,
   deepScanningRoleUrl,
+  linkedinScanning,
+  linkedinResult,
+  linkedinError,
   onRefresh,
   onDeepScanRole,
+  onScanLinkedInCompanies,
   onMarkManualApplied,
 }: GermanyMarketViewProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('companies');
@@ -114,11 +124,27 @@ export function GermanyMarketView({
   const [cityFilter, setCityFilter] = useState<string>('all');
   const [skillFilter, setSkillFilter] = useState<string | null>(null);
   const [hideHardBlockers, setHideHardBlockers] = useState(false);
+  const [onlyLinkedInCompanies, setOnlyLinkedInCompanies] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('roles-desc');
   const [expandedCompany, setExpandedCompany] = useState<string | null>(null);
   const [showAllOpenings, setShowAllOpenings] = useState(false);
+  const [linkedinUrlInput, setLinkedinUrlInput] = useState(
+    'https://www.linkedin.com/jobs/search-results/?keywords=germany',
+  );
+  const [linkedinRoleInput, setLinkedinRoleInput] = useState('Software Engineer');
+  const [showLinkedInDetails, setShowLinkedInDetails] = useState(true);
   const resultsSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const linkedinCompanySet = useMemo(() => {
+    const set = new Set<string>();
+    if (linkedinResult) {
+      for (const c of linkedinResult.discoveredCompanies) {
+        set.add(c.company.trim().toLowerCase());
+      }
+    }
+    return set;
+  }, [linkedinResult]);
 
   const marketGapAnalysis = useMemo(() => {
     if (!snapshot) return null;
@@ -199,6 +225,10 @@ export function GermanyMarketView({
         }
       }
 
+      if (onlyLinkedInCompanies && linkedinCompanySet.size > 0) {
+        if (!linkedinCompanySet.has(comp.company.trim().toLowerCase())) return false;
+      }
+
       if (hideHardBlockers) {
         const hasEligibleRole = comp.roles.some(
           (r) => !scoreGermanyRoleForProfile(r, profile).hasHardBlocker,
@@ -247,7 +277,7 @@ export function GermanyMarketView({
       if (b.totalRoles !== a.totalRoles) return b.totalRoles - a.totalRoles;
       return b.visaVerifiedCount - a.visaVerifiedCount;
     });
-  }, [snapshot, tierFilter, cityFilter, skillFilter, hideHardBlockers, searchQuery, sortMode, companyGapMap, profile]);
+  }, [snapshot, tierFilter, cityFilter, skillFilter, hideHardBlockers, onlyLinkedInCompanies, linkedinCompanySet, searchQuery, sortMode, companyGapMap, profile]);
 
   const filteredOpenings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -276,6 +306,10 @@ export function GermanyMarketView({
         } else if (!role.techStack.includes(skillFilter)) {
           return false;
         }
+      }
+
+      if (onlyLinkedInCompanies && linkedinCompanySet.size > 0) {
+        if (!linkedinCompanySet.has(item.company.trim().toLowerCase())) return false;
       }
 
       if (hideHardBlockers && fit.hasHardBlocker) return false;
@@ -321,7 +355,7 @@ export function GermanyMarketView({
       const bAge = b.role.ageDays ?? Number.MAX_SAFE_INTEGER;
       return aAge - bAge;
     });
-  }, [allScoredOpenings, tierFilter, cityFilter, skillFilter, hideHardBlockers, searchQuery, sortMode]);
+  }, [allScoredOpenings, tierFilter, cityFilter, skillFilter, hideHardBlockers, onlyLinkedInCompanies, linkedinCompanySet, searchQuery, sortMode]);
 
   const visibleOpenings = showAllOpenings ? filteredOpenings : filteredOpenings.slice(0, 60);
 
@@ -384,6 +418,218 @@ export function GermanyMarketView({
           </button>
         </div>
       )}
+
+      {/* LinkedIn Company -> Official Career Page & ATS Scanner */}
+      <section
+        aria-label="LinkedIn company career page scanner"
+        data-testid="linkedin-scanner-panel"
+        className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <Globe className="w-4 h-4 text-blue-700 shrink-0" />
+              LinkedIn Company → Official Career Page &amp; ATS Scanner
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Crawls live LinkedIn search results, extracts unique hiring companies (skipping staffing agencies), resolves each company&apos;s official career page or public ATS (Greenhouse, Ashby, Lever, Personio, SmartRecruiters, Recruitee), and scores every opening against your profile.
+            </p>
+          </div>
+          {linkedinResult && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !onlyLinkedInCompanies;
+                setOnlyLinkedInCompanies(next);
+                if (next) {
+                  setSortMode('best-fit');
+                  resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+              }}
+              data-testid="linkedin-filter-toggle-btn"
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-colors ${
+                onlyLinkedInCompanies
+                  ? 'bg-blue-700 text-white border-blue-700'
+                  : 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100'
+              }`}
+            >
+              {onlyLinkedInCompanies
+                ? `Showing LinkedIn Companies (${linkedinResult.companiesDiscovered}) ×`
+                : `Filter Table to LinkedIn Discoveries (${linkedinResult.companiesDiscovered})`}
+            </button>
+          )}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onScanLinkedInCompanies({
+              searchUrl: linkedinUrlInput,
+              roleQuery: linkedinRoleInput,
+            });
+          }}
+          className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5"
+        >
+          <input
+            type="url"
+            value={linkedinUrlInput}
+            onChange={(e) => setLinkedinUrlInput(e.target.value)}
+            placeholder="https://www.linkedin.com/jobs/search-results/?keywords=germany"
+            aria-label="LinkedIn jobs search URL"
+            data-testid="linkedin-url-input"
+            className="flex-1 min-w-0 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
+          />
+          <input
+            type="text"
+            value={linkedinRoleInput}
+            onChange={(e) => setLinkedinRoleInput(e.target.value)}
+            placeholder="Role focus (e.g. Software Engineer, Java)"
+            aria-label="Role keyword focus"
+            data-testid="linkedin-role-input"
+            className="w-full md:w-52 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
+          />
+          <button
+            type="submit"
+            disabled={linkedinScanning}
+            data-testid="linkedin-scan-btn"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <ScanSearch className={`w-3.5 h-3.5 ${linkedinScanning ? 'animate-pulse' : ''}`} />
+            {linkedinScanning ? 'Resolving Career Pages…' : 'Scan LinkedIn & Career Pages'}
+          </button>
+        </form>
+
+        {linkedinError && (
+          <div
+            role="alert"
+            className="bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 text-xs text-rose-800"
+          >
+            {linkedinError}
+          </div>
+        )}
+
+        {linkedinResult && (
+          <div className="pt-2 border-t border-slate-200 space-y-2.5" data-testid="linkedin-result-summary">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
+                <span>
+                  <strong className="font-mono tabular-nums text-slate-900">
+                    {linkedinResult.linkedinJobsScanned}
+                  </strong>{' '}
+                  LinkedIn jobs scanned
+                </span>
+                <span>
+                  <strong className="font-mono tabular-nums text-slate-900">
+                    {linkedinResult.companiesDiscovered}
+                  </strong>{' '}
+                  unique companies
+                </span>
+                <span>
+                  <strong className="font-mono tabular-nums text-emerald-700">
+                    {linkedinResult.atsBoardsResolved}
+                  </strong>{' '}
+                  public ATS boards +{' '}
+                  <strong className="font-mono tabular-nums text-blue-700">
+                    {linkedinResult.directCareerPagesResolved}
+                  </strong>{' '}
+                  career pages resolved
+                </span>
+                <span>
+                  <strong className="font-mono tabular-nums text-slate-900">
+                    {linkedinResult.openingsExtracted}
+                  </strong>{' '}
+                  Germany roles merged &amp; scored
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLinkedInDetails((v) => !v)}
+                className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap"
+              >
+                {showLinkedInDetails ? 'Hide Career URLs' : 'Show Resolved Career URLs'}
+              </button>
+            </div>
+
+            {showLinkedInDetails && linkedinResult.discoveredCompanies.length > 0 && (
+              <div className="overflow-x-auto max-h-64 overflow-y-auto border border-slate-200 rounded-lg">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 sticky top-0">
+                    <tr>
+                      <th className="px-3 py-2">Company (from LinkedIn)</th>
+                      <th className="px-3 py-2">Resolved Career / ATS URL</th>
+                      <th className="px-3 py-2">Scan Source</th>
+                      <th className="px-3 py-2 text-right">DE Roles</th>
+                      <th className="px-3 py-2 text-right">Best Fit</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {linkedinResult.discoveredCompanies.map((item) => {
+                      const gap = companyGapMap.get(item.company);
+                      const isAts =
+                        item.atsType !== 'linkedin-direct' && item.atsType !== 'careers-page';
+                      return (
+                        <tr key={item.company} className="hover:bg-slate-50/70">
+                          <td className="px-3 py-2">
+                            <div className="font-semibold text-slate-900">{item.company}</div>
+                            <div className="text-[11px] text-slate-500 truncate max-w-[260px]">
+                              {item.sampleTitle} · {item.sampleLocation}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2">
+                            <a
+                              href={item.careersUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-blue-700 hover:underline text-[11px] max-w-[260px] truncate"
+                            >
+                              <span
+                                className={`truncate ${
+                                  item.careersUrl.includes('google.com/search') ? 'font-sans' : 'font-mono'
+                                }`}
+                              >
+                                {item.careersUrl.includes('google.com/search')
+                                  ? 'Find Official Careers Page'
+                                  : item.careersUrl.replace(/^https?:\/\//, '')}
+                              </span>
+                              <ExternalLink className="w-3 h-3 shrink-0" />
+                            </a>
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <span
+                              className={`font-medium ${
+                                isAts
+                                  ? 'text-emerald-700'
+                                  : item.atsType === 'careers-page'
+                                    ? 'text-blue-700'
+                                    : 'text-slate-600'
+                              }`}
+                            >
+                              {item.atsLabel}
+                              {isAts ? ' ✓' : ''}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-800">
+                            {item.germanyEngineeringRolesFound}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold">
+                            {gap ? (
+                              <span className={fitColorClass(gap.bestRoleFitPercent)}>
+                                {gap.bestRoleFitPercent}%
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Primary KPI Strip */}
       <section

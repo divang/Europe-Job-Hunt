@@ -10,3 +10,4 @@ data/
 public/assets/aistudio/
 .playwright-cli/
 DRAFT_firestore.rules
+firebase-applet-config.json

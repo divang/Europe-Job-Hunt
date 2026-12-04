@@ -32,6 +32,7 @@ import {
   GermanyMarketSnapshot,
   InterviewRound,
   JobNotification,
+  LinkedInDiscoveryResult,
   PortalStrategy,
   ScanResultSummary,
   TailoredDocuments,
@@ -72,6 +73,9 @@ export default function App() {
   const [germanyMarketRefreshing, setGermanyMarketRefreshing] = useState(false);
   const [germanyMarketError, setGermanyMarketError] = useState<string | null>(null);
   const [deepScanningRoleUrl, setDeepScanningRoleUrl] = useState<string | null>(null);
+  const [linkedinScanning, setLinkedinScanning] = useState(false);
+  const [linkedinResult, setLinkedinResult] = useState<LinkedInDiscoveryResult | null>(null);
+  const [linkedinError, setLinkedinError] = useState<string | null>(null);
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualModalPrefill, setManualModalPrefill] = useState<ManualAppliedPrefill | null>(null);
   const [savingManualApp, setSavingManualApp] = useState(false);
@@ -278,6 +282,43 @@ export default function App() {
         showToast(err instanceof Error ? err.message : 'Deep scan failed.');
       } finally {
         setDeepScanningRoleUrl(null);
+      }
+    },
+    [showToast],
+  );
+
+  const handleScanLinkedInCompanies = useCallback(
+    async (input: { searchUrl: string; roleQuery: string }) => {
+      setLinkedinScanning(true);
+      setLinkedinError(null);
+      try {
+        const res = await fetch('/api/germany-market/linkedin-scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            searchUrl: input.searchUrl,
+            roleQuery: input.roleQuery,
+            maxPages: 6,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Could not scan LinkedIn companies and career pages.');
+        }
+        const result = data as LinkedInDiscoveryResult;
+        setLinkedinResult(result);
+        if (result.snapshot && Array.isArray(result.snapshot.companies)) {
+          setGermanyMarket(result.snapshot);
+        }
+        showToast(
+          `LinkedIn scan: ${result.companiesDiscovered} companies found, ${result.atsBoardsResolved} ATS boards & ${result.directCareerPagesResolved} career pages resolved (${result.openingsExtracted} roles merged).`,
+        );
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to scan LinkedIn companies.';
+        setLinkedinError(msg);
+      } finally {
+        setLinkedinScanning(false);
       }
     },
     [showToast],
@@ -802,8 +843,12 @@ export default function App() {
                   refreshing={germanyMarketRefreshing}
                   error={germanyMarketError}
                   deepScanningRoleUrl={deepScanningRoleUrl}
+                  linkedinScanning={linkedinScanning}
+                  linkedinResult={linkedinResult}
+                  linkedinError={linkedinError}
                   onRefresh={() => void handleRefreshGermanyMarket(false)}
                   onDeepScanRole={(input) => void handleDeepScanGermanyRole(input)}
+                  onScanLinkedInCompanies={(input) => void handleScanLinkedInCompanies(input)}
                   onMarkManualApplied={(prefill) => handleOpenManualApplied(prefill)}
                 />
               )}

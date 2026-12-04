@@ -9,6 +9,7 @@ import {
   getCachedGermanyMarket,
   scanGermanySeniorMarket,
 } from './server/germanyMarket';
+import { scanLinkedInCompaniesAndCareerPages } from './server/linkedinCompanyScanner';
 import { deepScanJobUrl, scanSinglePortal } from './server/scraper';
 import { store } from './server/store';
 import { isSafeHttpUrl, validateExternalPortalUrl } from './server/urlGuard';
@@ -341,6 +342,28 @@ async function startServer() {
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Failed to refresh Germany senior engineering companies.';
+      return res.status(502).json({ error: message });
+    }
+  });
+
+  app.post('/api/germany-market/linkedin-scan', async (req, res) => {
+    const { searchUrl, roleQuery, maxPages } = req.body ?? {};
+    const urlStr =
+      typeof searchUrl === 'string' && searchUrl.trim()
+        ? searchUrl.trim()
+        : 'https://www.linkedin.com/jobs/search-results/?keywords=germany';
+    try {
+      const result = await scanLinkedInCompaniesAndCareerPages({
+        searchUrl: urlStr,
+        roleQuery: typeof roleQuery === 'string' ? roleQuery.trim() : 'Software Engineer',
+        maxPages: typeof maxPages === 'number' ? maxPages : 6,
+      });
+      return res.json(result);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Failed to scan LinkedIn companies and career pages.';
       return res.status(502).json({ error: message });
     }
   });

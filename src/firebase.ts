@@ -19,12 +19,43 @@ import {
   updateDoc,
   Unsubscribe,
 } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
 import { CandidateProfile, GermanLevel, WorkMode } from './types';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
+interface FirebaseAppletConfig {
+  projectId: string;
+  appId: string;
+  apiKey: string;
+  authDomain: string;
+  firestoreDatabaseId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+}
+
+const localConfigModules = import.meta.glob<{ default: FirebaseAppletConfig }>(
+  '../firebase-applet-config.json',
+  { eager: true },
+);
+const localConfig = localConfigModules['../firebase-applet-config.json']?.default;
+
+const firebaseConfig: FirebaseAppletConfig = {
+  apiKey: localConfig?.apiKey || import.meta.env.VITE_FIREBASE_API_KEY || '',
+  authDomain: localConfig?.authDomain || import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
+  projectId: localConfig?.projectId || import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
+  storageBucket: localConfig?.storageBucket || import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId:
+    localConfig?.messagingSenderId || import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: localConfig?.appId || import.meta.env.VITE_FIREBASE_APP_ID || '',
+  firestoreDatabaseId:
+    localConfig?.firestoreDatabaseId || import.meta.env.VITE_FIREBASE_DATABASE_ID || '(default)',
+};
+
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId,
+);
+
+const app = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
+export const db = app ? getFirestore(app, firebaseConfig.firestoreDatabaseId || '(default)') : null;
+export const auth = app ? getAuth(app) : null;
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -62,13 +93,13 @@ export function handleFirestoreError(
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        auth?.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -81,6 +112,7 @@ export function handleFirestoreError(
 }
 
 async function testConnection() {
+  if (!db) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
@@ -190,20 +222,31 @@ export function buildSafeCvProfilePayload(
 }
 
 export async function signInWithGoogle(): Promise<User> {
+  if (!auth || !db) {
+    throw new Error(
+      'Firebase is not configured in this environment. Add firebase-applet-config.json or VITE_FIREBASE_* environment variables to enable Google Sign-In.',
+    );
+  }
   const result = await signInWithPopup(auth, googleProvider);
   await ensureUserAccountDoc(result.user);
   return result.user;
 }
 
 export async function signOutGoogle(): Promise<void> {
+  if (!auth) return;
   await signOut(auth);
 }
 
 export function subscribeAuthState(callback: (user: User | null) => void): Unsubscribe {
+  if (!auth) {
+    callback(null);
+    return () => {};
+  }
   return onAuthStateChanged(auth, callback);
 }
 
 export async function ensureUserAccountDoc(user: User): Promise<void> {
+  if (!db) return;
   const path = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
   try {
@@ -235,6 +278,9 @@ export async function saveUserCvProfile(
   profile: CandidateProfile,
   meta: StoredCvMetadata,
 ): Promise<void> {
+  if (!db) {
+    throw new Error('Firebase Firestore is not configured in this environment.');
+  }
   await ensureUserAccountDoc(user);
   const path = `users/${user.uid}/cvProfiles/default`;
   const ref = doc(db, 'users', user.uid, 'cvProfiles', 'default');
@@ -261,6 +307,7 @@ export async function saveUserCvProfile(
 }
 
 export async function deleteUserCvProfile(uid: string): Promise<void> {
+  if (!db) return;
   const path = `users/${uid}/cvProfiles/default`;
   const ref = doc(db, 'users', uid, 'cvProfiles', 'default');
   try {
@@ -275,6 +322,10 @@ export function subscribeUserCvProfile(
   onData: (profile: StoredPrivateCvProfile | null) => void,
   onError?: (err: Error) => void,
 ): Unsubscribe {
+  if (!db) {
+    onData(null);
+    return () => {};
+  }
   const path = `users/${user.uid}/cvProfiles/default`;
   const ref = doc(db, 'users', user.uid, 'cvProfiles', 'default');
   return onSnapshot(
