@@ -1,0 +1,186 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Minimal authenticated user account root document (non-PII anchor for private subcollections).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User display name from Google Sign-In."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Optional Google profile photo URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account record was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "photoUrl", "createdAt", "updatedAt"]
+    },
+    "CvProfile": {
+      "title": "CvProfile",
+      "description": "Private per-user CV, contact details, and job-matching profile isolated strictly to the signed-in owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Candidate full name extracted from CV or profile."
+        },
+        "headline": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Candidate engineering headline."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Private candidate email address."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Private candidate phone number."
+        },
+        "currentLocation": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Current city/country."
+        },
+        "linkedinUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional LinkedIn profile URL."
+        },
+        "cvFileName": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Original uploaded CV filename."
+        },
+        "cvMimeType": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "MIME type of the uploaded CV file."
+        },
+        "cvUploadedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp when the CV was uploaded and parsed."
+        },
+        "masterResume": {
+          "type": "string",
+          "maxLength": 60000,
+          "description": "Extracted plain-text CV content used for job matching and tailoring."
+        },
+        "skills": {
+          "type": "array",
+          "description": "Up to 50 extracted technical skills."
+        },
+        "targetRoles": {
+          "type": "array",
+          "description": "Up to 15 target engineering role titles."
+        },
+        "targetCities": {
+          "type": "array",
+          "description": "Up to 15 preferred German/European cities."
+        },
+        "preferredWorkModes": {
+          "type": "array",
+          "description": "Up to 3 preferred work modes (Remote, Hybrid, On-site)."
+        },
+        "yearsExperience": {
+          "type": "integer",
+          "description": "Total years of software engineering experience (0-60)."
+        },
+        "germanLevel": {
+          "type": "string",
+          "enum": ["None (English Only)", "A2", "B1", "B2", "C1", "Native"],
+          "maxLength": 32,
+          "description": "Candidate German language proficiency level."
+        },
+        "needsVisaSponsorship": {
+          "type": "boolean",
+          "description": "Whether the candidate requires EU Blue Card or work visa sponsorship."
+        },
+        "minSalaryEur": {
+          "type": "integer",
+          "description": "Minimum target gross annual salary in EUR."
+        },
+        "cultureWeights": {
+          "type": "object",
+          "description": "Six 1-5 priority weights for company culture matching."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when CV profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when CV profile was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "fullName",
+        "headline",
+        "email",
+        "phone",
+        "currentLocation",
+        "linkedinUrl",
+        "cvFileName",
+        "cvMimeType",
+        "cvUploadedAt",
+        "masterResume",
+        "skills",
+        "targetRoles",
+        "targetCities",
+        "preferredWorkModes",
+        "yearsExperience",
+        "germanLevel",
+        "needsVisaSponsorship",
+        "minSalaryEur",
+        "cultureWeights",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Owner-only root account document for Google-authenticated users."
+    },
+    "/users/{userId}/cvProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/CvProfile" },
+      "description": "Strictly private per-user CV and job-matching profile subcollection."
+    }
+  }
+}

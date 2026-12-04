@@ -1,0 +1,237 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidWeight(v) {
+      return v is int && v >= 1 && v <= 5;
+    }
+
+    function isValidCultureWeights(w) {
+      return w is map
+        && w.keys().hasAll([
+          'workLifeBalance',
+          'englishCulture',
+          'flatHierarchy',
+          'remoteFlexibility',
+          'engineeringExcellence',
+          'visaRelocationSupport'
+        ])
+        && w.keys().hasOnly([
+          'workLifeBalance',
+          'englishCulture',
+          'flatHierarchy',
+          'remoteFlexibility',
+          'engineeringExcellence',
+          'visaRelocationSupport'
+        ])
+        && isValidWeight(w.workLifeBalance)
+        && isValidWeight(w.englishCulture)
+        && isValidWeight(w.flatHierarchy)
+        && isValidWeight(w.remoteFlexibility)
+        && isValidWeight(w.engineeringExcellence)
+        && isValidWeight(w.visaRelocationSupport);
+    }
+
+    function isValidGermanLevel(level) {
+      return level is string
+        && level.size() <= 32
+        && level in ['None (English Only)', 'A2', 'B1', 'B2', 'C1', 'Native'];
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.photoUrl is string && data.photoUrl.size() <= 512
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCvProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'fullName',
+          'headline',
+          'email',
+          'phone',
+          'currentLocation',
+          'linkedinUrl',
+          'cvFileName',
+          'cvMimeType',
+          'cvUploadedAt',
+          'masterResume',
+          'skills',
+          'targetRoles',
+          'targetCities',
+          'preferredWorkModes',
+          'yearsExperience',
+          'germanLevel',
+          'needsVisaSponsorship',
+          'minSalaryEur',
+          'cultureWeights',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'fullName',
+          'headline',
+          'email',
+          'phone',
+          'currentLocation',
+          'linkedinUrl',
+          'cvFileName',
+          'cvMimeType',
+          'cvUploadedAt',
+          'masterResume',
+          'skills',
+          'targetRoles',
+          'targetCities',
+          'preferredWorkModes',
+          'yearsExperience',
+          'germanLevel',
+          'needsVisaSponsorship',
+          'minSalaryEur',
+          'cultureWeights',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.headline is string && data.headline.size() <= 200
+        && data.email is string && data.email.size() <= 160
+        && data.phone is string && data.phone.size() <= 40
+        && data.currentLocation is string && data.currentLocation.size() <= 140
+        && data.linkedinUrl is string && data.linkedinUrl.size() <= 300
+        && data.cvFileName is string && data.cvFileName.size() <= 180
+        && data.cvMimeType is string && data.cvMimeType.size() <= 80
+        && data.cvUploadedAt is string && data.cvUploadedAt.size() <= 64
+        && data.masterResume is string && data.masterResume.size() <= 60000
+        && isValidStringList(data.skills, 50)
+        && isValidStringList(data.targetRoles, 15)
+        && isValidStringList(data.targetCities, 15)
+        && isValidStringList(data.preferredWorkModes, 3)
+        && data.yearsExperience is int && data.yearsExperience >= 0 && data.yearsExperience <= 60
+        && isValidGermanLevel(data.germanLevel)
+        && data.needsVisaSponsorship is bool
+        && data.minSalaryEur is int && data.minSalaryEur >= 0 && data.minSalaryEur <= 1000000
+        && isValidCultureWeights(data.cultureWeights)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasParentUserAccount(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // Strictly private per-user CV and matching profile (PII isolated)
+      match /cvProfiles/{profileId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(profileId)
+          && hasParentUserAccount(userId);
+        allow list: if isVerifiedOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(profileId)
+          && isValidCvProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUserAccount(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(profileId)
+          && isValidCvProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentUserAccount(userId)
+          && (
+            // Action: Save or refresh parsed CV & profile preferences
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName',
+              'headline',
+              'email',
+              'phone',
+              'currentLocation',
+              'linkedinUrl',
+              'cvFileName',
+              'cvMimeType',
+              'cvUploadedAt',
+              'masterResume',
+              'skills',
+              'targetRoles',
+              'targetCities',
+              'preferredWorkModes',
+              'yearsExperience',
+              'germanLevel',
+              'needsVisaSponsorship',
+              'minSalaryEur',
+              'cultureWeights',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(profileId)
+          && hasParentUserAccount(userId);
+      }
+    }
+  }
+}

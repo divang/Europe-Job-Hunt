@@ -1,0 +1,6 @@
+{
+  "name": "KarriereFlow — European & German Job Aggregator",
+  "description": "Automated multi-portal job aggregator for Germany and Europe with AI resume tailoring, German Anschreiben generation, real-time match alerts, application tracking, analytics, and calendar syncing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
