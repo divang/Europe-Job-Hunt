@@ -2,7 +2,6 @@ import 'dotenv/config';
 import express from 'express';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import {
   clearAgentOpsTraces,
   getAgentOpsState,
@@ -10,18 +9,18 @@ import {
   rollbackAgentOpsConfig,
   runAgentOpsBatch,
   updateAgentOpsConfig,
-} from './server/agentOpsEngine';
-import { generateTailoredApplication, parseCvWithGemini } from './server/gemini';
+} from './server/agentOpsEngine.ts';
+import { generateTailoredApplication, parseCvWithGemini } from './server/gemini.ts';
 import {
   deepScanGermanyMarketRole,
   getCachedGermanyMarket,
   scanGermanySeniorMarket,
-} from './server/germanyMarket';
-import { scanLinkedInCompaniesAndCareerPages } from './server/linkedinCompanyScanner';
-import { deepScanJobUrl, scanSinglePortal } from './server/scraper';
-import { store } from './server/store';
-import { isSafeHttpUrl, validateExternalPortalUrl } from './server/urlGuard';
-import {
+} from './server/germanyMarket.ts';
+import { scanLinkedInCompaniesAndCareerPages } from './server/linkedinCompanyScanner.ts';
+import { deepScanJobUrl, scanSinglePortal } from './server/scraper.ts';
+import { store } from './server/store.ts';
+import { isSafeHttpUrl, validateExternalPortalUrl } from './server/urlGuard.ts';
+import type {
   AlertCriteria,
   ApplicationRecord,
   ApplicationStage,
@@ -32,16 +31,16 @@ import {
   PortalSource,
   PortalStrategy,
   ScanResultSummary,
-} from './src/types';
-import { addDaysIso, generateIcsContent } from './src/utils/calendar';
+} from './src/types/index.ts';
+import { addDaysIso, generateIcsContent } from './src/utils/calendar.ts';
 import {
   formatSalaryEur,
   jobMatchesAlertCriteria,
   scoreAndSortJobs,
   scoreJobForProfile,
-} from './src/utils/matching';
+} from './src/utils/matching.ts';
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 const ALLOWED_STAGES = new Set<ApplicationStage>([
   'Saved',
@@ -1154,8 +1153,13 @@ async function startServer() {
     return res.json(store.getState());
   });
 
+  app.get('/healthz', (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
+
   // Mount Vite dev server in development or static dist in production
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -1170,8 +1174,11 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`KarriereFlow server listening on http://localhost:${PORT}`);
+    console.log(`KarriereFlow server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Failed to start KarriereFlow server:', err);
+  process.exit(1);
+});

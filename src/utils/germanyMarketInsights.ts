@@ -1,10 +1,10 @@
-import {
+import type {
   CandidateProfile,
   GermanyCompanyHiringSummary,
   GermanyRoleSample,
   GermanLevel,
   LanguageRequirement,
-} from '../types';
+} from '../types/index.ts';
 
 function decodeAndStripHtml(raw: string): string {
   return String(raw || '')

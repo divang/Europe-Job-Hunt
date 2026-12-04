@@ -1,18 +1,18 @@
 import * as cheerio from 'cheerio';
-import {
+import type {
   LinkedInDiscoveredCompany,
   LinkedInDiscoveryResult,
-} from '../src/types';
+} from '../src/types/index.ts';
 import {
   extractLanguageAudit,
   extractMajorTechStack,
   extractPrimaryDomain,
-} from '../src/utils/germanyMarketInsights';
+} from '../src/utils/germanyMarketInsights.ts';
 import {
   classifySeniorityTier,
   isGermanyLocation,
-  RawGermanySeniorOpening,
-} from '../src/utils/germanySeniorMarket';
+  type RawGermanySeniorOpening,
+} from '../src/utils/germanySeniorMarket.ts';
 import {
   buildFallbackCareersUrl,
   detectAtsFromUrl,
@@ -20,15 +20,15 @@ import {
   generateCompanySlugs,
   isStaffingAgencyName,
   parseLinkedInSearchUrl,
-  ResolvedAtsType,
-} from '../src/utils/linkedinDiscovery';
-import { analyzeVisaAndRelocation } from '../src/utils/visaAudit';
-import { isSafeHttpUrl } from './urlGuard';
+  type ResolvedAtsType,
+} from '../src/utils/linkedinDiscovery.ts';
+import { analyzeVisaAndRelocation } from '../src/utils/visaAudit.ts';
+import { isSafeHttpUrl } from './urlGuard.ts';
 import {
   getCachedGermanyMarket,
   mergeOpeningsIntoGermanyMarketSnapshot,
   scanGermanySeniorMarket,
-} from './germanyMarket';
+} from './germanyMarket.ts';
 
 interface LinkedInJobCard {
   jobId: string;

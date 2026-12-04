@@ -1,4 +1,4 @@
-import {
+import type {
   AgentOpsConfig,
   AgentOpsMetrics,
   AgentOpsRouteDecision,
@@ -8,7 +8,7 @@ import {
   JudgeEvalResult,
   PromptVersionSpec,
   ScoredJob,
-} from '../types';
+} from '../types/index.ts';
 
 export const DEFAULT_PROMPT_VERSIONS: PromptVersionSpec[] = [
   {

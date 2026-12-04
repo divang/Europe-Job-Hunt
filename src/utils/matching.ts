@@ -1,4 +1,4 @@
-import {
+import type {
   AlertCriteria,
   CandidateProfile,
   CultureDimension,
@@ -6,7 +6,7 @@ import {
   JobListing,
   JobMatchBreakdown,
   ScoredJob,
-} from '../types';
+} from '../types/index.ts';
 
 const GERMAN_RANK: Record<GermanLevel, number> = {
   'None (English Only)': 0,

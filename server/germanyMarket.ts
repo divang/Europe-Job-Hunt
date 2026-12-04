@@ -1,27 +1,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {
+import type {
   CompanyStage,
   GermanyMarketSnapshot,
   GermanyRoleSample,
   JobListing,
   LanguageRequirement,
-} from '../src/types';
+} from '../src/types/index.ts';
 import {
   extractLanguageAudit,
   extractMajorTechStack,
   extractPrimaryDomain,
-} from '../src/utils/germanyMarketInsights';
+} from '../src/utils/germanyMarketInsights.ts';
 import {
   aggregateGermanySeniorMarket,
   classifySeniorityTier,
   extractGermanCity,
   isGermanyLocation,
   mapEuresLocationToGermany,
-  RawGermanySeniorOpening,
-} from '../src/utils/germanySeniorMarket';
-import { analyzeVisaAndRelocation } from '../src/utils/visaAudit';
-import { isSafeHttpUrl, validateExternalPortalUrl } from './urlGuard';
+  type RawGermanySeniorOpening,
+} from '../src/utils/germanySeniorMarket.ts';
+import { analyzeVisaAndRelocation } from '../src/utils/visaAudit.ts';
+import { isSafeHttpUrl, validateExternalPortalUrl } from './urlGuard.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const CACHE_PATH = path.resolve(DATA_DIR, 'germany-market.json');

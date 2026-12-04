@@ -1,4 +1,4 @@
-import {
+import type {
   CompanyStage,
   GermanyCompanyHiringSummary,
   GermanyMarketSnapshot,
@@ -6,12 +6,12 @@ import {
   LanguageRequirement,
   SeniorityTier,
   VisaAuditStatus,
-} from '../types';
+} from '../types/index.ts';
 import {
   extractLanguageRequirement,
   extractMajorTechStack,
   extractPrimaryDomain,
-} from './germanyMarketInsights';
+} from './germanyMarketInsights.ts';
 
 export interface RawGermanySeniorOpening {
   company: string;

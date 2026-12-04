@@ -6,6 +6,7 @@ import {
   Clock,
   ExternalLink,
   Play,
+  Presentation,
   RotateCcw,
   Save,
   ShieldAlert,
@@ -18,6 +19,7 @@ import {
   AgentOpsWorkflowCanvas,
   LiveWorkflowState,
 } from './AgentOpsWorkflowCanvas';
+import { WorkspaceDeckExportModal } from './WorkspaceDeckExportModal';
 import {
   AgentOpsConfig,
   AgentOpsStatePayload,
@@ -110,6 +112,7 @@ export function AgentOpsView({
   const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
   const [draftPreviewTab, setDraftPreviewTab] = useState<'coverLetter' | 'resume'>('coverLetter');
   const [draftConfig, setDraftConfig] = useState<AgentOpsConfig | null>(null);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   useEffect(() => {
     if (agentOps?.config) {
@@ -237,6 +240,16 @@ export function AgentOpsView({
           >
             <Play className={`w-4 h-4 ${running ? 'animate-pulse' : ''}`} />
             <span>{running ? 'Running Agent Batch…' : 'Run Live Agent Batch (4 Jobs)'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setExportModalOpen(true)}
+            data-testid="agentops-export-slides-btn"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <Presentation className="w-3.5 h-3.5 text-amber-700" />
+            <span>Export to Slides / Docs</span>
           </button>
 
           {traces.length > 0 && (
@@ -917,6 +930,11 @@ export function AgentOpsView({
           )}
         </div>
       </div>
+
+      <WorkspaceDeckExportModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+      />
     </div>
   );
 }

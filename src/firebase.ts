@@ -56,8 +56,28 @@ export const isFirebaseConfigured = Boolean(
 const app = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
 export const db = app ? getFirestore(app, firebaseConfig.firestoreDatabaseId || '(default)') : null;
 export const auth = app ? getAuth(app) : null;
+
+export const WORKSPACE_SCOPES = [
+  'https://www.googleapis.com/auth/presentations',
+  'https://www.googleapis.com/auth/documents',
+];
+
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+const workspaceGoogleProvider = new GoogleAuthProvider();
+for (const scope of WORKSPACE_SCOPES) {
+  workspaceGoogleProvider.addScope(scope);
+}
+workspaceGoogleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// In-memory cache ONLY for Google Workspace OAuth access token (never localStorage/sessionStorage)
+let cachedWorkspaceAccessToken: string | null = null;
+let isSigningInWorkspace = false;
+
+export function getWorkspaceAccessToken(): string | null {
+  return cachedWorkspaceAccessToken;
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -232,7 +252,37 @@ export async function signInWithGoogle(): Promise<User> {
   return result.user;
 }
 
+/**
+ * Signs in with Google requesting Google Slides & Google Docs Workspace scopes
+ * and caches the returned OAuth access token strictly in memory.
+ */
+export async function signInForWorkspaceExport(): Promise<{ user: User; accessToken: string }> {
+  if (!auth) {
+    throw new Error(
+      'Google sign-in is not configured in this environment. Please verify Firebase configuration.',
+    );
+  }
+  isSigningInWorkspace = true;
+  try {
+    const result = await signInWithPopup(auth, workspaceGoogleProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error('Could not obtain Google Workspace access token. Please try signing in again.');
+    }
+    cachedWorkspaceAccessToken = credential.accessToken;
+    if (db) {
+      await ensureUserAccountDoc(result.user).catch(() => {
+        // Non-blocking if Firestore rules/doc aren't needed for Workspace export
+      });
+    }
+    return { user: result.user, accessToken: cachedWorkspaceAccessToken };
+  } finally {
+    isSigningInWorkspace = false;
+  }
+}
+
 export async function signOutGoogle(): Promise<void> {
+  cachedWorkspaceAccessToken = null;
   if (!auth) return;
   await signOut(auth);
 }
@@ -242,7 +292,12 @@ export function subscribeAuthState(callback: (user: User | null) => void): Unsub
     callback(null);
     return () => {};
   }
-  return onAuthStateChanged(auth, callback);
+  return onAuthStateChanged(auth, (user) => {
+    if (!user && !isSigningInWorkspace) {
+      cachedWorkspaceAccessToken = null;
+    }
+    callback(user);
+  });
 }
 
 export async function ensureUserAccountDoc(user: User): Promise<void> {

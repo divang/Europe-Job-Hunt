@@ -1,4 +1,4 @@
-import { ScoredJob, VisaAuditResult, VisaAuditStatus } from '../types';
+import type { ScoredJob, VisaAuditResult, VisaAuditStatus } from '../types/index.ts';
 
 function decodeAndCleanText(raw: string): string {
   return String(raw || '')

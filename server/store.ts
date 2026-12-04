@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Response } from 'express';
-import { INITIAL_STATE } from '../src/data/seedData';
-import { AppStatePayload, JobNotification } from '../src/types';
+import { INITIAL_STATE } from '../src/data/seedData.ts';
+import type { AppStatePayload, JobNotification } from '../src/types/index.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'store.json');

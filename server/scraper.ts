@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import crypto from 'node:crypto';
-import {
+import type {
   CandidateProfile,
   CultureSignals,
   GermanLevel,
@@ -8,10 +8,10 @@ import {
   PortalSource,
   VisaAuditResult,
   WorkMode,
-} from '../src/types';
-import { analyzeVisaAndRelocation } from '../src/utils/visaAudit';
-import { discoverJobsViaSearchGrounding } from './gemini';
-import { classifyJobUrl, expandUrlPattern, isSafeHttpUrl, validateExternalPortalUrl } from './urlGuard';
+} from '../src/types/index.ts';
+import { analyzeVisaAndRelocation } from '../src/utils/visaAudit.ts';
+import { discoverJobsViaSearchGrounding } from './gemini.ts';
+import { classifyJobUrl, expandUrlPattern, isSafeHttpUrl, validateExternalPortalUrl } from './urlGuard.ts';
 
 const KNOWN_SKILLS = [
   'Java',

@@ -2,7 +2,7 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
+import type {
   AgentOpsConfig,
   AgentOpsConfigSnapshot,
   AgentOpsSpan,
@@ -14,7 +14,7 @@ import {
   PromptVersionSpec,
   ScoredJob,
   TailoredDocuments,
-} from '../src/types';
+} from '../src/types/index.ts';
 import {
   checkCapacityAndBudget,
   computeAgentOpsMetrics,
@@ -25,7 +25,7 @@ import {
   evaluateJobRoutingDecision,
   runDeterministicQualityChecks,
   selectPromptVersionForRun,
-} from '../src/utils/agentOps';
+} from '../src/utils/agentOps.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const AGENTOPS_PATH = path.join(DATA_DIR, 'agentops.json');

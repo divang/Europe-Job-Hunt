@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { CandidateProfile, JobListing, PortalSource, TailoredDocuments } from '../src/types';
+import type { CandidateProfile, JobListing, PortalSource, TailoredDocuments } from '../src/types/index.ts';
 
 function createGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
