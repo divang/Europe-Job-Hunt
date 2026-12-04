@@ -21,6 +21,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
   'germany-market': 'Germany Engineering Market',
   portals: 'Portals & URL Scraper',
   tailor: 'AI Resume & Anschreiben Studio',
+  agentops: 'AgentOps Control Plane',
   tracker: 'Application Tracker',
   analytics: 'Search Analytics',
   calendar: 'Calendar & Reminders',

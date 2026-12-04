@@ -4,6 +4,13 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
+import { AgentOpsView } from './components/AgentOpsView';
+import {
+  applyStreamEventToWorkflow,
+  createInitialLiveWorkflowState,
+  hydrateWorkflowFromTraces,
+  LiveWorkflowState,
+} from './components/AgentOpsWorkflowCanvas';
 import { AnalyticsView } from './components/AnalyticsView';
 import { ApplyConfirmModal, ConfirmApplicationPayload } from './components/ApplyConfirmModal';
 import { CalendarView } from './components/CalendarView';
@@ -24,6 +31,9 @@ import { TopBar } from './components/TopBar';
 import { TrackerView } from './components/TrackerView';
 import { INITIAL_STATE } from './data/seedData';
 import {
+  AgentOpsConfig,
+  AgentOpsStatePayload,
+  AgentOpsStreamEvent,
   AlertCriteria,
   ApplicationStage,
   AppStatePayload,
@@ -79,6 +89,12 @@ export default function App() {
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualModalPrefill, setManualModalPrefill] = useState<ManualAppliedPrefill | null>(null);
   const [savingManualApp, setSavingManualApp] = useState(false);
+  const [agentOpsState, setAgentOpsState] = useState<AgentOpsStatePayload | null>(null);
+  const [liveWorkflow, setLiveWorkflow] = useState<LiveWorkflowState>(() =>
+    createInitialLiveWorkflowState(),
+  );
+  const [agentOpsRunning, setAgentOpsRunning] = useState(false);
+  const [agentOpsSavingConfig, setAgentOpsSavingConfig] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Firebase Auth & private per-user Firestore CV state
@@ -126,6 +142,21 @@ export default function App() {
       })
       .catch(() => {
         // Will load on section click
+      });
+
+    // Preload AgentOps Control Plane state
+    fetch('/api/agentops/state')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((ao: AgentOpsStatePayload | null) => {
+        if (mounted && ao && ao.config) {
+          setAgentOpsState(ao);
+          if (ao.traces.length > 0) {
+            setLiveWorkflow(hydrateWorkflowFromTraces(ao.traces));
+          }
+        }
+      })
+      .catch(() => {
+        // Retry when opened
       });
 
     return () => {
@@ -587,6 +618,146 @@ export default function App() {
     return data;
   }
 
+  async function handleRunAgentOpsBatch(options: {
+    language: 'EN' | 'DE';
+    tone: 'German Formal' | 'Modern Tech' | 'Executive Concise';
+    simulatePrimaryFailure: boolean;
+  }) {
+    setAgentOpsRunning(true);
+    setLiveWorkflow({
+      ...createInitialLiveWorkflowState(),
+      status: 'running',
+      startedAtMs: Date.now(),
+    });
+    try {
+      const res = await fetch('/api/agentops/run-stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...options,
+          profileOverride: activeProfile,
+        }),
+      });
+      if (!res.ok || !res.body) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'AgentOps live stream failed.');
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalBatchEvent: Extract<AgentOpsStreamEvent, { type: 'batch_done' }> | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const chunks = buffer.split('\n\n');
+        buffer = chunks.pop() ?? '';
+
+        for (const chunk of chunks) {
+          const line = chunk
+            .split('\n')
+            .find((l) => l.startsWith('data: '));
+          if (!line) continue;
+          try {
+            const event = JSON.parse(line.slice(6)) as AgentOpsStreamEvent;
+            setLiveWorkflow((prev) => applyStreamEventToWorkflow(prev, event));
+            if (event.type === 'trace_done' && event.state) {
+              setAgentOpsState(event.state);
+            } else if (event.type === 'batch_done') {
+              finalBatchEvent = event;
+              setAgentOpsState(event.state);
+            } else if (event.type === 'error') {
+              throw new Error(event.message);
+            }
+          } catch (parseErr) {
+            if (parseErr instanceof Error && parseErr.message !== 'Unexpected end of JSON input') {
+              throw parseErr;
+            }
+          }
+        }
+      }
+
+      if (finalBatchEvent) {
+        const newTraces = finalBatchEvent.newTraces;
+        const drafted = newTraces.filter((t) => t.finalStatus === 'READY_TO_APPLY').length;
+        const skipped = newTraces.filter((t) => t.finalStatus === 'SKIPPED_PRE_LLM').length;
+        const fallbacks = newTraces.filter((t) => t.fallbackTriggered).length;
+        showToast(
+          `AgentOps live batch done in ${(finalBatchEvent.totalLatencyMs / 1000).toFixed(1)}s: ${drafted} drafted, ${skipped} skipped ($0)${fallbacks > 0 ? `, ${fallbacks} failover(s)` : ''}.`,
+        );
+      }
+    } catch (err) {
+      setLiveWorkflow((prev) => ({ ...prev, status: 'error' }));
+      showToast(err instanceof Error ? err.message : 'AgentOps batch run failed.');
+    } finally {
+      setAgentOpsRunning(false);
+    }
+  }
+
+  async function handleSaveAgentOpsConfig(config: Partial<AgentOpsConfig>, reason?: string) {
+    setAgentOpsSavingConfig(true);
+    try {
+      const res = await fetch('/api/agentops/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config, reason }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not update AgentOps config.');
+      setAgentOpsState(data as AgentOpsStatePayload);
+      showToast('Saved AgentOps routing, model gateway, and canary configuration.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not update AgentOps config.');
+    } finally {
+      setAgentOpsSavingConfig(false);
+    }
+  }
+
+  async function handlePromoteAgentOpsCanary() {
+    setAgentOpsSavingConfig(true);
+    try {
+      const res = await fetch('/api/agentops/promote-canary', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not promote canary prompt.');
+      if (data.state) setAgentOpsState(data.state as AgentOpsStatePayload);
+      showToast(`Promoted canary prompt ${data.promotedVersion} to 100% active production traffic.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Canary promotion failed.');
+    } finally {
+      setAgentOpsSavingConfig(false);
+    }
+  }
+
+  async function handleRollbackAgentOps() {
+    setAgentOpsSavingConfig(true);
+    try {
+      const res = await fetch('/api/agentops/rollback', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Rollback failed.');
+      if (data.state) setAgentOpsState(data.state as AgentOpsStatePayload);
+      showToast(
+        `Rolled back AgentOps policy to snapshot "${data.restoredSnapshot?.reason ?? 'previous'}".`,
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Rollback failed.');
+    } finally {
+      setAgentOpsSavingConfig(false);
+    }
+  }
+
+  async function handleClearAgentOpsTraces() {
+    const res = await fetch('/api/agentops/traces/clear', { method: 'POST' });
+    if (res.ok) {
+      const data = (await res.json()) as AgentOpsStatePayload;
+      setAgentOpsState(data);
+      setLiveWorkflow(createInitialLiveWorkflowState());
+      showToast('Cleared AgentOps trace history.');
+    }
+  }
+
   async function handleUpdateStage(appId: string, stage: ApplicationStage) {
     const res = await fetch(`/api/applications/${encodeURIComponent(appId)}`, {
       method: 'PATCH',
@@ -789,6 +960,7 @@ export default function App() {
           jobs: scoredJobs.length,
           germanyCompanies: germanyMarket?.totalCompanies,
           portals: appState.portals.filter((p) => p.enabled).length,
+          agentOpsRuns: agentOpsState?.metrics.totalRuns,
           applications: appState.applications.length,
           upcomingEvents: appState.events.length,
         }}
@@ -876,6 +1048,25 @@ export default function App() {
                   onSelectJob={setTailorJobId}
                   onGenerateTailored={handleGenerateTailored}
                   onApplyWithTailored={handleOpenApplyModal}
+                />
+              )}
+
+              {activeSection === 'agentops' && (
+                <AgentOpsView
+                  agentOps={agentOpsState}
+                  liveWorkflow={liveWorkflow}
+                  scoredJobs={scoredJobs}
+                  running={agentOpsRunning}
+                  savingConfig={agentOpsSavingConfig}
+                  onRunBatch={handleRunAgentOpsBatch}
+                  onSaveConfig={handleSaveAgentOpsConfig}
+                  onPromoteCanary={handlePromoteAgentOpsCanary}
+                  onRollback={handleRollbackAgentOps}
+                  onClearTraces={handleClearAgentOpsTraces}
+                  onUseDraftToApply={(jobId, docs) => {
+                    setTailoredCache((prev) => ({ ...prev, [jobId]: docs }));
+                    handleOpenApplyModal(jobId, docs);
+                  }}
                 />
               )}
 

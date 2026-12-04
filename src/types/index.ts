@@ -355,3 +355,210 @@ export interface LinkedInDiscoveryResult {
   discoveredCompanies: LinkedInDiscoveredCompany[];
   snapshot: GermanyMarketSnapshot;
 }
+
+export interface PromptVersionSpec {
+  version: string;
+  label: string;
+  status: 'active' | 'canary' | 'archived';
+  createdAt: string;
+  changelog: string;
+  systemInstruction: string;
+}
+
+export interface AgentOpsConfig {
+  primaryModel: string;
+  fallbackModel: string;
+  judgeModel: string;
+  activePromptVersion: string;
+  canaryPromptVersion: string;
+  canaryTrafficPercent: number;
+  minFitScoreToDraft: number;
+  blockHardVisaOrLanguageGaps: boolean;
+  enableQualityGate: boolean;
+  minJudgeGroundedScore: number;
+  maxRetries: number;
+  maxRunsPerMinute: number;
+  sessionTokenBudget: number;
+  updatedAt: string;
+}
+
+export interface AgentOpsConfigSnapshot {
+  id: string;
+  savedAt: string;
+  reason: string;
+  config: AgentOpsConfig;
+}
+
+export type AgentOpsRouteDecision =
+  | 'SKIP_BLOCKED'
+  | 'SKIP_LOW_FIT'
+  | 'LLM_DRAFT_FAST'
+  | 'LLM_DRAFT_PRIMARY';
+
+export type AgentOpsFinalStatus =
+  | 'SKIPPED_PRE_LLM'
+  | 'READY_TO_APPLY'
+  | 'BLOCKED_BY_QUALITY_GATE'
+  | 'RATE_LIMITED'
+  | 'BUDGET_EXCEEDED'
+  | 'ERROR';
+
+export interface DeterministicCheckResult {
+  passed: boolean;
+  failures: string[];
+}
+
+export interface JudgeEvalResult {
+  verdict: 'PASS' | 'FAIL';
+  groundedScore: number;
+  relevanceScore: number;
+  toneScore: number;
+  fabricatedClaims: string[];
+  reason: string;
+}
+
+export interface AgentOpsSpan {
+  name: string;
+  stage: 'config' | 'router' | 'gateway' | 'judge' | 'commit';
+  status: 'ok' | 'skipped' | 'fallback' | 'error';
+  latencyMs: number;
+  model?: string;
+  tokens?: number;
+  detail: string;
+}
+
+export interface AgentOpsTraceRecord {
+  id: string;
+  timestamp: string;
+  jobId: string;
+  jobTitle: string;
+  company: string;
+  location: string;
+  matchScore: number;
+  route: AgentOpsRouteDecision;
+  routeReason: string;
+  promptVersion: string;
+  promptLane: 'active' | 'canary';
+  requestedModel: string | null;
+  actualModelUsed: string | null;
+  fallbackTriggered: boolean;
+  fallbackReason?: string;
+  deterministicCheck?: DeterministicCheckResult;
+  judgeEval?: JudgeEvalResult | null;
+  qualityGateVerdict: 'PASS' | 'FAIL' | 'SKIPPED';
+  qualityGateSummary: string;
+  finalStatus: AgentOpsFinalStatus;
+  totalLatencyMs: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  estimatedSavedTokens: number;
+  spans: AgentOpsSpan[];
+  tailoredDocs?: TailoredDocuments;
+  errorMessage?: string;
+}
+
+export interface AgentOpsMetrics {
+  totalRuns: number;
+  draftedRuns: number;
+  skippedRuns: number;
+  blockedByGateRuns: number;
+  errorRuns: number;
+  fallbackTriggeredCount: number;
+  fallbackRatePercent: number;
+  qualityGatePassRatePercent: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+  totalTokensUsed: number;
+  totalCostUsd: number;
+  estimatedTokensSaved: number;
+  estimatedCostSavedUsd: number;
+  budgetUsedPercent: number;
+  promptVersionStats: Array<{
+    version: string;
+    runs: number;
+    passRatePercent: number;
+    avgLatencyMs: number;
+    avgTokens: number;
+    avgGroundedScore: number | null;
+  }>;
+}
+
+export interface AgentOpsStatePayload {
+  config: AgentOpsConfig;
+  promptVersions: PromptVersionSpec[];
+  configHistory: AgentOpsConfigSnapshot[];
+  traces: AgentOpsTraceRecord[];
+  metrics: AgentOpsMetrics;
+}
+
+export type AgentOpsNodeId = 'load' | 'router' | 'gateway' | 'judge' | 'skip' | 'commit';
+
+export interface AgentOpsLiveLogItem {
+  id: string;
+  nodeId: AgentOpsNodeId;
+  nodeLabel: string;
+  jobId?: string;
+  company?: string;
+  status: 'running' | 'ok' | 'fallback' | 'skipped' | 'error';
+  latencyMs: number;
+  tokens: number;
+  savedTokens?: number;
+  model?: string;
+  detail: string;
+  timestamp: string;
+}
+
+export type AgentOpsStreamEvent =
+  | {
+      type: 'batch_start';
+      batchId: string;
+      totalJobs: number;
+      jobs: Array<{ id: string; company: string; title: string; matchScore: number }>;
+      startedAt: string;
+    }
+  | {
+      type: 'node_start';
+      nodeId: AgentOpsNodeId;
+      nodeLabel: string;
+      jobId?: string;
+      company?: string;
+      model?: string;
+      detail: string;
+      timestamp: string;
+    }
+  | {
+      type: 'node_done';
+      nodeId: AgentOpsNodeId;
+      nodeLabel: string;
+      jobId?: string;
+      company?: string;
+      status: 'ok' | 'fallback' | 'skipped' | 'error';
+      latencyMs: number;
+      tokens: number;
+      savedTokens?: number;
+      model?: string;
+      detail: string;
+      timestamp: string;
+    }
+  | {
+      type: 'trace_done';
+      trace: AgentOpsTraceRecord;
+      state: AgentOpsStatePayload;
+    }
+  | {
+      type: 'batch_done';
+      batchId: string;
+      totalLatencyMs: number;
+      totalTokens: number;
+      totalSavedTokens: number;
+      newTraces: AgentOpsTraceRecord[];
+      state: AgentOpsStatePayload;
+    }
+  | {
+      type: 'error';
+      message: string;
+    };
+
+

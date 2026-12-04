@@ -3,6 +3,14 @@ import express from 'express';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
+import {
+  clearAgentOpsTraces,
+  getAgentOpsState,
+  promoteCanaryPrompt,
+  rollbackAgentOpsConfig,
+  runAgentOpsBatch,
+  updateAgentOpsConfig,
+} from './server/agentOpsEngine';
 import { generateTailoredApplication, parseCvWithGemini } from './server/gemini';
 import {
   deepScanGermanyMarketRole,
@@ -26,7 +34,12 @@ import {
   ScanResultSummary,
 } from './src/types';
 import { addDaysIso, generateIcsContent } from './src/utils/calendar';
-import { formatSalaryEur, jobMatchesAlertCriteria, scoreJobForProfile } from './src/utils/matching';
+import {
+  formatSalaryEur,
+  jobMatchesAlertCriteria,
+  scoreAndSortJobs,
+  scoreJobForProfile,
+} from './src/utils/matching';
 
 const PORT = 3000;
 
@@ -469,6 +482,137 @@ async function startServer() {
       const message =
         err instanceof Error ? err.message : 'Failed to generate tailored resume and cover letter.';
       return res.status(502).json({ error: message });
+    }
+  });
+
+  // 6b. LLMOps & AgentOps Control Plane (Model Gateway, Canary Rollout, Quality Gate, Telemetry & Rollback)
+  app.get('/api/agentops/state', (_req, res) => {
+    return res.json(getAgentOpsState());
+  });
+
+  app.put('/api/agentops/config', (req, res) => {
+    const { config, reason } = req.body ?? {};
+    if (!config || typeof config !== 'object') {
+      return res.status(400).json({ error: 'Invalid AgentOps config payload.' });
+    }
+    const updated = updateAgentOpsConfig(
+      config,
+      typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 140) : undefined,
+    );
+    return res.json(updated);
+  });
+
+  app.post('/api/agentops/promote-canary', (_req, res) => {
+    const result = promoteCanaryPrompt();
+    return res.json(result);
+  });
+
+  app.post('/api/agentops/rollback', (_req, res) => {
+    const result = rollbackAgentOpsConfig();
+    if (!result.restoredSnapshot) {
+      return res.status(400).json({ error: 'No prior configuration snapshot available to roll back.' });
+    }
+    return res.json(result);
+  });
+
+  app.post('/api/agentops/traces/clear', (_req, res) => {
+    return res.json(clearAgentOpsTraces());
+  });
+
+  app.post('/api/agentops/run', async (req, res) => {
+    const { jobIds, language, tone, simulatePrimaryFailure, profileOverride } = req.body ?? {};
+    const state = store.getState();
+
+    const effectiveProfile: CandidateProfile =
+      profileOverride &&
+      typeof profileOverride === 'object' &&
+      typeof profileOverride.masterResume === 'string'
+        ? { ...state.profile, ...(profileOverride as Partial<CandidateProfile>) }
+        : state.profile;
+
+    const scoredJobs = scoreAndSortJobs(state.jobs, effectiveProfile);
+    if (scoredJobs.length === 0) {
+      return res.status(400).json({ error: 'No jobs available in the feed to run the AgentOps pipeline.' });
+    }
+
+    const validLang: 'EN' | 'DE' = language === 'DE' ? 'DE' : 'EN';
+    const validTone: 'German Formal' | 'Modern Tech' | 'Executive Concise' =
+      tone === 'German Formal' || tone === 'Executive Concise' ? tone : 'Modern Tech';
+
+    const cleanJobIds = Array.isArray(jobIds)
+      ? jobIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0).slice(0, 6)
+      : undefined;
+
+    try {
+      const result = await runAgentOpsBatch({
+        scoredJobs,
+        profile: effectiveProfile,
+        jobIds: cleanJobIds,
+        language: validLang,
+        tone: validTone,
+        simulatePrimaryFailure: Boolean(simulatePrimaryFailure),
+      });
+      return res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'AgentOps batch run failed.';
+      return res.status(502).json({ error: message });
+    }
+  });
+
+  app.post('/api/agentops/run-stream', async (req, res) => {
+    const { jobIds, language, tone, simulatePrimaryFailure, profileOverride } = req.body ?? {};
+    const state = store.getState();
+
+    const effectiveProfile: CandidateProfile =
+      profileOverride &&
+      typeof profileOverride === 'object' &&
+      typeof profileOverride.masterResume === 'string'
+        ? { ...state.profile, ...(profileOverride as Partial<CandidateProfile>) }
+        : state.profile;
+
+    const scoredJobs = scoreAndSortJobs(state.jobs, effectiveProfile);
+    if (scoredJobs.length === 0) {
+      return res.status(400).json({ error: 'No jobs available in the feed to run the AgentOps pipeline.' });
+    }
+
+    const validLang: 'EN' | 'DE' = language === 'DE' ? 'DE' : 'EN';
+    const validTone: 'German Formal' | 'Modern Tech' | 'Executive Concise' =
+      tone === 'German Formal' || tone === 'Executive Concise' ? tone : 'Modern Tech';
+
+    const cleanJobIds = Array.isArray(jobIds)
+      ? jobIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0).slice(0, 6)
+      : undefined;
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const writeEvent = (payload: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    try {
+      await runAgentOpsBatch({
+        scoredJobs,
+        profile: effectiveProfile,
+        jobIds: cleanJobIds,
+        language: validLang,
+        tone: validTone,
+        simulatePrimaryFailure: Boolean(simulatePrimaryFailure),
+        onEvent: (ev) => writeEvent(ev),
+      });
+    } catch (err) {
+      writeEvent({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'AgentOps live stream failed.',
+      });
+    } finally {
+      if (!res.writableEnded) {
+        res.end();
+      }
     }
   });
 

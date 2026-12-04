@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Activity,
   BarChart3,
   Briefcase,
   Building2,
@@ -19,6 +20,7 @@ export type NavSection =
   | 'germany-market'
   | 'portals'
   | 'tailor'
+  | 'agentops'
   | 'tracker'
   | 'analytics'
   | 'calendar'
@@ -35,6 +37,7 @@ interface SidebarProps {
     jobs: number;
     germanyCompanies?: number;
     portals: number;
+    agentOpsRuns?: number;
     applications: number;
     upcomingEvents: number;
   };
@@ -46,12 +49,13 @@ const NAV_ITEMS: Array<{
   id: NavSection;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  countKey?: 'jobs' | 'germanyCompanies' | 'portals' | 'applications' | 'upcomingEvents';
+  countKey?: 'jobs' | 'germanyCompanies' | 'portals' | 'agentOpsRuns' | 'applications' | 'upcomingEvents';
 }> = [
   { id: 'feed', label: 'Job Feed', icon: Briefcase, countKey: 'jobs' },
   { id: 'germany-market', label: 'Germany Market', icon: Building2, countKey: 'germanyCompanies' },
   { id: 'portals', label: 'Portals & Scraper', icon: Globe, countKey: 'portals' },
   { id: 'tailor', label: 'AI Tailor Studio', icon: FileText },
+  { id: 'agentops', label: 'AgentOps Studio', icon: Activity, countKey: 'agentOpsRuns' },
   { id: 'tracker', label: 'Applications', icon: KanbanSquare, countKey: 'applications' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'calendar', label: 'Calendar Sync', icon: Calendar, countKey: 'upcomingEvents' },
